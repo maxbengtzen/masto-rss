@@ -7,6 +7,8 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-29
+
 ### Added
 - Notifications via [ntfy](https://ntfy.sh), alongside or instead of Signal: set `NTFY_URL` (the
   server's base URL) and `NTFY_TOKEN` (an access token with write access to the topic), and
