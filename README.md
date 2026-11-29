@@ -44,6 +44,8 @@ environment:
 | `MAX_POSTS_PER_POLL` | `5` | At most this many per fetch; the rest go out on the next round |
 | `BACKFILL` | `0` | Number of items to post the first time a feed runs, regardless of `MAX_AGE` |
 | `SIGNAL_API_URL`, `SIGNAL_NUMBER` | empty | Notifications via [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api); off if empty |
+| `NTFY_URL`, `NTFY_TOKEN` | empty | Notifications via [ntfy](https://ntfy.sh): the server's base URL and an access token (`tk_…`); off if empty |
+| `NTFY_TOPIC` | `masto-rss` | The ntfy topic to publish to |
 | `FAIL_NOTIFY_AFTER` | `3` | Notify when a feed has failed this many times in a row |
 | `STATUS_PORT` | `8080` | Port for the status page; `0` turns it off |
 | `DATA_DIR` | `/data` | Where the database `masto-rss.db` lives |
@@ -71,12 +73,23 @@ An unknown `FEED_*` variable, for example a typo, stops startup with an error me
 
 ### Notifications
 
-With `SIGNAL_API_URL` and `SIGNAL_NUMBER`, a Signal message is sent to the number itself when:
+With `SIGNAL_API_URL` and `SIGNAL_NUMBER`, a Signal message is sent to the number itself, and with
+`NTFY_URL` and `NTFY_TOKEN`, an ntfy notification is published to `NTFY_TOPIC`. The two channels are
+independent; set either or both. A notification is sent when:
 
 - a feed has failed `FAIL_NOTIFY_AFTER` times in a row, and when it works again
 - Mastodon rejects a post (for example, too long) or a token (the account is paused)
 - more than half of a feed looks new at once without being newer than what has been seen
 - the instance changes its Mastodon version or API version, or responds with a `Deprecation` header
+
+ntfy notifications have the title `masto-rss` and high priority for problems (failed feeds,
+rejected posts or tokens, anomalies). A rejected post opens the item's link when tapped. The token
+needs write access to the topic, for example:
+
+```sh
+ntfy token add --label=masto-rss masto-rss-bot
+ntfy access masto-rss-bot masto-rss write-only
+```
 
 ## Status page, Homepage and dashboards
 

@@ -195,3 +195,40 @@ func TestConfigGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestNtfy(t *testing.T) {
+	cfg, err := Load(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.NtfyURL != "" || cfg.NtfyToken != "" || cfg.NtfyTopic != "" {
+		t.Errorf("ntfy should be off by default: %+v", cfg)
+	}
+
+	cfg, err = Load(with("NTFY_URL=http://ntfy.example:8080/", "NTFY_TOKEN=tk_invented"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.NtfyURL != "http://ntfy.example:8080" || cfg.NtfyToken != "tk_invented" || cfg.NtfyTopic != "masto-rss" {
+		t.Errorf("got %q %q %q", cfg.NtfyURL, cfg.NtfyToken, cfg.NtfyTopic)
+	}
+	if b, _ := json.Marshal(cfg); strings.Contains(string(b), "tk_invented") {
+		t.Errorf("the token must not be written out: %s", b)
+	}
+
+	cfg, err = Load(with("NTFY_URL=https://ntfy.example", "NTFY_TOKEN=tk_invented", "NTFY_TOPIC=feeds_2"))
+	if err != nil || cfg.NtfyTopic != "feeds_2" {
+		t.Errorf("got %v, %v", cfg, err)
+	}
+
+	for env, want := range map[string]string{
+		"NTFY_URL=https://ntfy.example":                               "NTFY_URL and NTFY_TOKEN are both required for ntfy notifications",
+		"NTFY_TOKEN=tk_invented":                                      "NTFY_URL and NTFY_TOKEN are both required for ntfy notifications",
+		"NTFY_URL=ftp://ntfy.example\nNTFY_TOKEN=tk_invented":         `NTFY_URL is not an http(s) URL: "ftp://ntfy.example"`,
+		"NTFY_URL=https://ntfy.example\nNTFY_TOKEN=x\nNTFY_TOPIC=a/b": `NTFY_TOPIC may only contain letters, digits, - and _ (at most 64): "a/b"`,
+	} {
+		if got := problems(t, with(strings.Split(env, "\n")...)); !slices.Equal(got, []string{want}) {
+			t.Errorf("%q: got %q", env, got)
+		}
+	}
+}

@@ -59,6 +59,11 @@ type Config struct {
 	// SignalURL and SignalNumber are signal-cli-rest-api for notifications; empty = off.
 	SignalURL    string `json:"signalUrl"`
 	SignalNumber string `json:"signalNumber"`
+	// NtfyURL, NtfyToken and NtfyTopic are an ntfy server for notifications; empty URL = off. The
+	// token is never written out.
+	NtfyURL   string `json:"ntfyUrl,omitempty"`
+	NtfyToken string `json:"-"`
+	NtfyTopic string `json:"ntfyTopic,omitempty"`
 	// FailNotifyAfter: send a notification when a feed has failed this many times in a row.
 	FailNotifyAfter int `json:"failNotifyAfter"`
 	// StatusPort is the port for the status page (/status); 0 = off.
@@ -92,12 +97,13 @@ var feedKey = regexp.MustCompile(`^FEED_([A-Z0-9][A-Z0-9_]*?)_(` + strings.Join(
 const minIntervalMs = 60_000
 
 var (
-	digitsRE   = regexp.MustCompile(`^\d+$`)
-	durationRE = regexp.MustCompile(`^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$`)
-	flagRE     = regexp.MustCompile(`^(?:1|[tT][rR][uU][eE]|[yY][eE][sS]|[jJ][aA]|[oO][nN])$`)
-	boolRE     = regexp.MustCompile(`^(?:1|[tT][rR][uU][eE]|[yY][eE][sS]|[jJ][aA]|[oO][nN]|0|[fF][aA][lL][sS][eE]|[nN][oO]|[nN][eE][jJ]|[oO][fF][fF])$`)
-	languageRE = regexp.MustCompile(`^([a-zA-Z]{2,3})(?:[-_][a-zA-Z0-9]{1,8})*$`)
-	fieldRE    = regexp.MustCompile(`\{(\w+)\}`)
+	digitsRE    = regexp.MustCompile(`^\d+$`)
+	durationRE  = regexp.MustCompile(`^(?:(\d+)d)?(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$`)
+	flagRE      = regexp.MustCompile(`^(?:1|[tT][rR][uU][eE]|[yY][eE][sS]|[jJ][aA]|[oO][nN])$`)
+	boolRE      = regexp.MustCompile(`^(?:1|[tT][rR][uU][eE]|[yY][eE][sS]|[jJ][aA]|[oO][nN]|0|[fF][aA][lL][sS][eE]|[nN][oO]|[nN][eE][jJ]|[oO][fF][fF])$`)
+	languageRE  = regexp.MustCompile(`^([a-zA-Z]{2,3})(?:[-_][a-zA-Z0-9]{1,8})*$`)
+	fieldRE     = regexp.MustCompile(`\{(\w+)\}`)
+	ntfyTopicRE = regexp.MustCompile(`^[-_A-Za-z0-9]{1,64}$`)
 )
 
 // number is Number(digits) in JavaScript, without overflowing.
@@ -388,6 +394,26 @@ func Load(environ []string) (*Config, error) {
 	}
 	if (cfg.SignalURL != "") != (cfg.SignalNumber != "") {
 		problems.add("SIGNAL_API_URL and SIGNAL_NUMBER are both required for Signal notifications")
+	}
+	ntfyURL, _ := lookup("NTFY_URL")
+	cfg.NtfyURL = strings.TrimRight(js.Trim(ntfyURL), "/")
+	ntfyToken, _ := lookup("NTFY_TOKEN")
+	cfg.NtfyToken = js.Trim(ntfyToken)
+	if cfg.NtfyURL != "" && httpURL(cfg.NtfyURL) == nil {
+		problems.add(`NTFY_URL is not an http(s) URL: "` + cfg.NtfyURL + `"`)
+	}
+	if (cfg.NtfyURL != "") != (cfg.NtfyToken != "") {
+		problems.add("NTFY_URL and NTFY_TOKEN are both required for ntfy notifications")
+	}
+	if cfg.NtfyURL != "" {
+		ntfyTopic, _ := lookup("NTFY_TOPIC")
+		cfg.NtfyTopic = js.Trim(ntfyTopic)
+		if cfg.NtfyTopic == "" {
+			cfg.NtfyTopic = "masto-rss"
+		}
+		if !ntfyTopicRE.MatchString(cfg.NtfyTopic) {
+			problems.add(`NTFY_TOPIC may only contain letters, digits, - and _ (at most 64): "` + cfg.NtfyTopic + `"`)
+		}
 	}
 	if len(problems.items) > 0 {
 		return nil, &Error{Problems: problems.items}
