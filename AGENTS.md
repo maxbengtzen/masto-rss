@@ -23,7 +23,7 @@ accounts run in one container. It is a small Go service (since v1.1.0; previousl
 | Deciding what to post | `internal/poll`: new items, flood and duplicate safeguards, the outbox |
 | Post text | `internal/format`: the template, length by Mastodon's rules (grapheme clusters), no mentions |
 | Posting | `internal/deliver` (the outbox, retries) and `internal/mastodon` (the API client) |
-| Notifications and status | `internal/notify` (Signal via signal-cli-rest-api), `internal/status` (`/status`, for example for Homepage, and `/api/dashboard` for a dashboard) |
+| Notifications and status | `internal/notify` (Signal via signal-cli-rest-api, and ntfy), `internal/status` (`/status`, for example for Homepage, and `/api/dashboard` for a dashboard) |
 | JavaScript semantics | `internal/js` (`Date.parse`, `trim()` etc.) and `internal/weburl` (`new URL()`, `URLSearchParams`), so dates, links and keys stay the same as in the TypeScript version |
 | Other | `internal/logx` (log lines in `TZ`), `internal/netx` (errors in the log), `version.go` (version and User-Agent from `VERSION`) |
 | Tests | `*_test.go` next to the code (HTTP is faked: no network), invented feeds in `testdata/fixtures/`, the TypeScript version's outputs in `testdata/golden/`; real feeds only locally in `testdata/local/` (not version controlled) |

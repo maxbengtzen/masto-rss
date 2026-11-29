@@ -158,7 +158,8 @@ func Main(args, environ []string, stdout, stderr io.Writer, opts Options) int {
 	}
 	a := &app{
 		cfg: cfg, store: st, log: log, opts: opts, http: httpClient,
-		notify:          &notify.Notifier{URL: cfg.SignalURL, Number: cfg.SignalNumber, DryRun: cfg.DryRun, HTTP: httpClient, Log: log},
+		notify: &notify.Notifier{URL: cfg.SignalURL, Number: cfg.SignalNumber, NtfyURL: cfg.NtfyURL, NtfyToken: cfg.NtfyToken, NtfyTopic: cfg.NtfyTopic,
+			DryRun: cfg.DryRun, HTTP: httpClient, Log: log},
 		client:          &mastodon.Client{HTTP: httpClient},
 		accountByKey:    map[string]*account{},
 		instances:       map[string]instance{},
@@ -378,7 +379,7 @@ func (a *app) run() int {
 			a.log.Printf("%s", message)
 		} else if first, _ := a.store.FirstNotice("deprecation "+endpoint, nowMs()); first {
 			a.log.Printf("%s", message)
-			a.notify.Send(message)
+			a.notify.Send(notify.Message{Text: message, Tags: []string{"warning"}})
 		}
 	})
 
@@ -437,7 +438,7 @@ func (a *app) checkInstance(ctx context.Context, url string) {
 		message := fmt.Sprintf("%s has gone from Mastodon %s (API %d) to %s (API %d). Read Mastodon's CHANGELOG and check whether masto-rss needs changes.",
 			host(url), before.Version, before.APIVersion, info.Version, info.APIVersion)
 		a.log.Printf("%s", message)
-		a.notify.Send(message)
+		a.notify.Send(notify.Message{Text: message, Tags: []string{"information_source"}})
 	case before.Version != info.Version:
 		a.log.Printf("%s: Mastodon %s → %s", host(url), before.Version, info.Version)
 	}
@@ -464,7 +465,7 @@ func (a *app) block(acc *account, reason string) {
 	a.mu.Unlock()
 	message := fmt.Sprintf("%s: %s. Nothing is posted for the account until this is fixed and masto-rss is restarted.", names(acc), reason)
 	a.log.Printf("%s", message)
-	a.notify.Send(message)
+	a.notify.Send(notify.Message{Text: message, Priority: notify.High, Tags: []string{"no_entry"}})
 }
 
 func (a *app) checkAccount(ctx context.Context, acc *account, first bool) {
@@ -590,7 +591,8 @@ func (a *app) send(ctx context.Context, f config.Feed) error {
 	}
 	for _, fl := range result.Failed {
 		a.log.Printf("%s: Mastodon rejected \"%s\": %s", f.Name, fl.Post.Title, fl.Error)
-		a.notify.Send(fmt.Sprintf("Mastodon rejected a post from %s (%s): %s", f.Name, fl.Error, fl.Post.Title))
+		a.notify.Send(notify.Message{Text: fmt.Sprintf("Mastodon rejected a post from %s (%s): %s", f.Name, fl.Error, fl.Post.Title),
+			Priority: notify.High, Tags: []string{"x"}, Click: fl.Post.Link})
 	}
 	if result.Retry != nil {
 		at := time.UnixMilli(result.Retry.NextAttemptAt).Format("15:04")
@@ -621,11 +623,11 @@ func (a *app) runFeed(ctx context.Context, f config.Feed) outcome {
 	if err == nil {
 		a.report(f, result)
 		if result.PreviousFailures >= a.cfg.FailNotifyAfter {
-			a.notify.Send(f.Name + ": the feed works again")
+			a.notify.Send(notify.Message{Text: f.Name + ": the feed works again", Tags: []string{"white_check_mark"}})
 		}
 		if !result.Unchanged && result.Decision.Reason == "anomaly" {
-			a.notify.Send(fmt.Sprintf("%s: %d of %d items looked new at once. Everything was marked as seen and nothing was posted. Has the site changed its addresses or GUIDs?",
-				f.Name, len(result.Decision.Skipped), result.Items))
+			a.notify.Send(notify.Message{Text: fmt.Sprintf("%s: %d of %d items looked new at once. Everything was marked as seen and nothing was posted. Has the site changed its addresses or GUIDs?",
+				f.Name, len(result.Decision.Skipped), result.Items), Priority: notify.High, Tags: []string{"warning"}})
 		}
 		out = outcome{ok: true, nextMs: int64(math.Round(float64(f.IntervalMs) * (0.9 + rand.Float64()*0.2)))}
 	} else {
@@ -642,7 +644,8 @@ func (a *app) runFeed(ctx context.Context, f config.Feed) outcome {
 		next := math.Min(math.Max(float64(f.IntervalMs)*math.Pow(2, float64(failures-1)), retryAfterMs), maxBackoffMs)
 		a.log.Printf("%s: ERROR (%d in a row): %s; next attempt in %d min", f.Name, failures, netx.Describe(cause), max(1, int64(math.Round(next/60_000))))
 		if failures == a.cfg.FailNotifyAfter {
-			a.notify.Send(fmt.Sprintf("%s: the feed could not be fetched %s in a row (%s)", f.Name, count(failures, "time", "times"), netx.Describe(cause)))
+			a.notify.Send(notify.Message{Text: fmt.Sprintf("%s: the feed could not be fetched %s in a row (%s)", f.Name, count(failures, "time", "times"), netx.Describe(cause)),
+				Priority: notify.High, Tags: []string{"warning"}})
 		}
 		out = outcome{ok: false, nextMs: int64(next)}
 	}

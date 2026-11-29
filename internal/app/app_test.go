@@ -36,6 +36,7 @@ type fake struct {
 	mu      sync.Mutex
 	posts   []fakePost
 	signals []string
+	ntfy    []string // "title|message", for the same notifications sent to ntfy
 	count   int
 	feedXML func(path string) string // nil = rss(1, 3, now \u2212 1 min)
 }
@@ -140,6 +141,17 @@ func newFake(t *testing.T) *fake {
 			f.signals = append(f.signals, body.Message)
 			f.mu.Unlock()
 			send(201, map[string]any{})
+		case "POST /":
+			var body struct{ Topic, Title, Message string }
+			json.NewDecoder(r.Body).Decode(&body)
+			if body.Topic != "masto-rss" || r.Header.Get("Authorization") != "Bearer tk_invented" {
+				send(403, map[string]any{"error": "forbidden"})
+				return
+			}
+			f.mu.Lock()
+			f.ntfy = append(f.ntfy, body.Title+": "+body.Message)
+			f.mu.Unlock()
+			send(200, map[string]any{})
 		default:
 			send(404, map[string]any{"error": "Not found"})
 		}
@@ -234,6 +246,7 @@ func (r *runner) run(env []string, args []string, opts Options) runResult {
 func (r *runner) env(dir string, extra ...string) []string {
 	base := []string{
 		"DATA_DIR=" + filepath.Join(r.root, dir), "MASTODON_URL=" + r.fake.URL, "SIGNAL_API_URL=" + r.fake.URL, "SIGNAL_NUMBER=+46700000000",
+		"NTFY_URL=" + r.fake.URL, "NTFY_TOKEN=tk_invented",
 		"FEED_ALPHA_URL=" + r.fake.URL + "/feed-a", "FEED_ALPHA_TOKEN=bra", "FEED_ALPHA_BACKFILL=2",
 		"FEED_BETA_URL=" + r.fake.URL + "/broken", "FEED_BETA_TOKEN=bra", "FEED_BETA_LANGUAGE=en", "FAIL_NOTIFY_AFTER=1",
 		"FEED_GAMMA_URL=" + r.fake.URL + "/feed-c", "FEED_GAMMA_TOKEN=las",
@@ -350,6 +363,11 @@ func TestRunsGolden(t *testing.T) {
 	sort.Strings(fk.signals)
 	if !reflect.DeepEqual(fk.signals, golden.Signals) {
 		t.Errorf("notifications:\ngot  %q\nwant %q", fk.signals, golden.Signals)
+	}
+	// ntfy gets the same notifications, with "masto-rss" as the title instead of a prefix.
+	sort.Strings(fk.ntfy)
+	if !reflect.DeepEqual(fk.ntfy, golden.Signals) {
+		t.Errorf("ntfy notifications:\ngot  %q\nwant %q", fk.ntfy, golden.Signals)
 	}
 }
 

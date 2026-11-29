@@ -7,6 +7,12 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+### Added
+- Notifications via [ntfy](https://ntfy.sh), alongside or instead of Signal: set `NTFY_URL` (the
+  server's base URL) and `NTFY_TOKEN` (an access token with write access to the topic), and
+  optionally `NTFY_TOPIC` (default `masto-rss`). Problems are sent with high priority. Signal works
+  as before, and nothing needs to change if you don't use ntfy.
+
 ## [1.3.2] - 2026-11-27
 
 ### Changed
