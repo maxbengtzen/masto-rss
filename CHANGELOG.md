@@ -7,6 +7,8 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
 ### Changed
 - Rewritten in Rust. Settings, the database, post texts, log lines, notifications and the status
   page are the same as in 1.4.0, so nothing needs to change in the compose file, and you can roll
