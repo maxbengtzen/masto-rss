@@ -1,12 +1,11 @@
 # masto-rss
 
 Reads RSS, Atom, RDF and JSON feeds and posts new items to Mastodon. All feeds and accounts run in a
-single container. Written in Go, with no dependencies beyond the standard library and SQLite
-([modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), no cgo) for what has already been
-seen and posted. The image is 13 MB, and the service uses around 13 MiB of memory with five feeds.
+single container. Written in Rust, with SQLite (compiled in) for what has already been seen and
+posted. The image is 8 MB, and the service uses around 3 MiB of memory with five feeds.
 
-Up to v1.0.3 it was written in TypeScript. The Go version does the same thing, with the same
-settings and the same database.
+Up to v1.0.3 it was written in TypeScript, and from v1.1.0 to v1.4.0 in Go. Each rewrite does the
+same thing, with the same settings and the same database.
 
 Inspired by [aserper/masto-rss](https://github.com/aserper/masto-rss), but written from scratch.
 What's different: several feeds and accounts in one process, duplicate detection that survives
@@ -175,12 +174,12 @@ no `api_versions`, links are counted at full length, to be safe.
 ## Development
 
 ```sh
-go vet ./...
-go test ./...
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
 
-Without Go installed, run it in the Go image:
-`docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine go test ./...`.
+Without Rust installed, run the same in the Dockerfile's test target: `docker build --target test .`.
 
 More on testing, dry runs and releases in [AGENTS.md](AGENTS.md).
 
@@ -188,6 +187,6 @@ More on testing, dry runs and releases in [AGENTS.md](AGENTS.md).
 
 [MIT](LICENSE). Versions up to and including 1.2.0 were released under AGPL-3.0.
 
-The tables in `internal/feed/feedsmith_tables.go` are generated from
+The tables in `src/feed/tables.rs` are generated from
 [feedsmith](https://github.com/macieklamberski/feedsmith), Copyright (c) 2025 Maciej Lamberski,
 under the MIT License.

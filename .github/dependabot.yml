@@ -1,6 +1,8 @@
+# Commit prefix: fix(deps) for what ends up in the image (crates, the Rust image in the Dockerfile),
+# chore(deps) for actions. A fix(deps) PR needs a patch release, or the fix never reaches production.
 version: 2
 updates:
-  - package-ecosystem: gomod
+  - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
@@ -8,13 +10,22 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "fix(deps)"
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
-  # The Go version in the Dockerfile is pinned (golang:X.Y.Z-alpine) so that Go
-  # patch releases, including security fixes in the standard library, show up here.
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "chore(deps)"
+  # The Rust version in the Dockerfile is pinned (rust:X.Y.Z-alpine) so that new Rust releases show
+  # up here.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: monthly
+    commit-message:
+      prefix: "fix(deps)"

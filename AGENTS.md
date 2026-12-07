@@ -11,26 +11,27 @@ deployment and is not version controlled.
 ## What it is and where things are
 
 `masto-rss` reads RSS, Atom, RDF and JSON feeds and posts new items to Mastodon. All feeds and
-accounts run in one container. It is a small Go service (since v1.1.0; previously TypeScript).
+accounts run in one container. It is a small Rust service (since v1.5.0; Go from v1.1.0 to v1.4.0,
+TypeScript before that).
 
 | What | Where |
 |---|---|
-| Entry point | `cmd/masto-rss/main.go`: the program and `healthcheck` |
-| Main loop | `internal/app`: startup checks, scheduling, `import`, `post`, status page content, shutdown |
-| Configuration | `internal/config`: environment variables, `FEED_<NAME>_<FIELD>` per feed |
-| Fetching and parsing | `internal/feed`: fetching, character encodings, RSS/Atom/RDF (`encoding/xml`) and JSON Feed, links as keys |
-| Database | `internal/store`: SQLite (`modernc.org/sqlite`) in `/data/masto-rss.db` |
-| Deciding what to post | `internal/poll`: new items, flood and duplicate safeguards, the outbox |
-| Post text | `internal/format`: the template, length by Mastodon's rules (grapheme clusters), no mentions |
-| Posting | `internal/deliver` (the outbox, retries) and `internal/mastodon` (the API client) |
-| Notifications and status | `internal/notify` (Signal via signal-cli-rest-api, and ntfy), `internal/status` (`/status`, for example for Homepage, and `/api/dashboard` for a dashboard) |
-| JavaScript semantics | `internal/js` (`Date.parse`, `trim()` etc.) and `internal/weburl` (`new URL()`, `URLSearchParams`), so dates, links and keys stay the same as in the TypeScript version |
-| Other | `internal/logx` (log lines in `TZ`), `internal/netx` (errors in the log), `version.go` (version and User-Agent from `VERSION`) |
-| Tests | `*_test.go` next to the code (HTTP is faked: no network), invented feeds in `testdata/fixtures/`, the TypeScript version's outputs in `testdata/golden/`; real feeds only locally in `testdata/local/` (not version controlled) |
+| Entry point | `src/main.rs`: the program and `healthcheck` |
+| Main loop | `src/app.rs`: startup checks, scheduling, `import`, `post`, status page content, shutdown |
+| Configuration | `src/config.rs`: environment variables, `FEED_<NAME>_<FIELD>` per feed |
+| Fetching and parsing | `src/feed/`: fetching (`fetch.rs`), character encodings (`decode.rs`), an XML tree like feedsmith's (`xml.rs`, `tables.rs`), RSS/Atom/RDF and JSON Feed (`parse.rs`), HTML and links as keys (`text.rs`, `entities.rs`) |
+| Database | `src/store.rs`: SQLite (`rusqlite`, compiled in) in `/data/masto-rss.db` |
+| Deciding what to post | `src/poll.rs`: new items, flood and duplicate safeguards, the outbox |
+| Post text | `src/format/`: the template, length by Mastodon's rules (grapheme clusters), no mentions |
+| Posting | `src/deliver.rs` (the outbox, retries) and `src/mastodon.rs` (the API client) |
+| Notifications and status | `src/notify.rs` (Signal via signal-cli-rest-api, and ntfy), `src/status.rs` (`/status`, for example for Homepage, and `/api/dashboard` for a dashboard) |
+| JavaScript semantics | `src/js.rs` and `src/js/date.rs` (`Date.parse`, `trim()` etc.) and `src/weburl.rs` (`new URL()`, `URLSearchParams`), so dates, links and keys stay the same as in the TypeScript version |
+| Other | `src/log.rs` (log lines in `TZ`), `src/clock.rs` (time and time zone), `src/error.rs` (errors as in the log), `src/http.rs` (HTTP client, version and User-Agent from `VERSION`) |
+| Tests | `#[cfg(test)]` modules next to the code (HTTP is faked with a local server: no network); `src/golden_tests.rs` and `src/app_tests.rs` compare with `testdata/golden/`; invented feeds in `testdata/fixtures/`; real feeds only locally in `testdata/local/` (not version controlled) |
 | Image | `ghcr.io/maxbengtzen/masto-rss`, built by GitHub Actions on `vX.Y.Z` tags |
 | Version | `VERSION` |
 | Release scripts | `scripts/release.sh` (cuts a release) and `scripts/changelog.sh` (called by `release.sh` and by GitHub Actions) |
-| CI | `.github/workflows/publish.yml` |
+| CI | `.github/workflows/publish.yml` (tests and image) and `.github/workflows/deny.yml` (`cargo deny`: advisories, licenses, sources) |
 
 ## Rules
 
@@ -49,9 +50,10 @@ accounts run in one container. It is a small Go service (since v1.1.0; previousl
   fix it and release the next patch version.
 - **Secrets:** no tokens or phone numbers in code, tests, commits, logs or CHANGELOG. Tests use
   invented values. Never print a token, not even partially.
-- **Keep dependencies minimal.** The only dependency beyond Go's standard library is
-  `modernc.org/sqlite`. Don't add more without asking. Builds use `CGO_ENABLED=0`, so nothing may
-  require cgo.
+- **Keep dependencies minimal.** The dependencies are in `Cargo.toml`, each with a comment on why
+  (tokio, reqwest with rustls/ring, axum, rusqlite, jiff, regex, serde). Don't add more without
+  asking. The binary is statically linked (musl) and runs in `scratch`, so nothing may need files
+  from the system at runtime (certificates and time zones are embedded).
 - **The golden files are the contract.** `testdata/golden/` holds the TypeScript version's outputs.
   Don't change them because a test fails; if a behavior changes on purpose, update the file by hand
   and describe the difference in `testdata/golden/README.md`.
@@ -63,20 +65,19 @@ accounts run in one container. It is a small Go service (since v1.1.0; previousl
 
 ## Developing and testing
 
-Without Go installed, run it in the Go image:
+Rust is pinned in the `Dockerfile` (`rust:X.Y.Z-alpine`). With Rust installed:
 
 ```sh
-docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src golang:1.27-alpine \
-  sh -c 'gofmt -l . && go vet ./... && go test ./...'
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-Add or update tests for every behavior change. CI runs the Go version that `go.mod` specifies.
-Data races between goroutines are found with `go test -race ./...` (requires cgo, for example in
-`golang:1.27` with `CGO_ENABLED=1`).
+Without Rust, or to run exactly what CI runs: `docker build --target test .`
 
-The grapheme tables in `internal/format/tables.go` are generated from the Unicode Character
-Database by `internal/format/gen_tables.go`; see the comment there. Only change the Unicode version
-together with `testdata/unicode/GraphemeBreakTest.txt`.
+Add or update tests for every behavior change.
+
+The grapheme tables in `src/format/tables.rs` are generated from the Unicode Character Database by
+`examples/gen_grapheme_tables.rs`; see the comment there. Only change the Unicode version together
+with `testdata/unicode/GraphemeBreakTest.txt`.
 
 ### Dry run against real feeds
 
@@ -148,7 +149,7 @@ Prerequisites: the working tree is clean, `main` is pushed, and CI on `main` is 
    scripts/release.sh patch   # or minor / major / an exact number like 1.2.0
    ```
    The script checks that the working tree is clean and that `Unreleased` isn't empty, and runs
-   `go vet` and the tests (in the Go image if Go is missing). It then writes the version to
+   fmt, clippy and the tests in the Dockerfile's test target. It then writes the version to
    `VERSION`, moves `Unreleased` to the new version with today's date, commits
    (`chore(release): vX.Y.Z`) and creates an annotated tag `vX.Y.Z`. If it aborts: fix the cause
    and run it again.
@@ -178,8 +179,9 @@ Prerequisites: the working tree is clean, `main` is pushed, and CI on `main` is 
 
 ## Maintenance
 
-- **Dependencies:** Dependabot watches `go.mod` (weekly) and GitHub Actions (monthly). An updated
-  dependency is released as a patch version.
-- **Go:** the `Dockerfile` builds with `golang:1.27-alpine` and runs in `scratch`. A new Go version
-  is changed in `go.mod` and the `Dockerfile` together and released as a patch version. CI reads
-  the Go version from `go.mod`.
+- **Dependencies:** Dependabot watches `Cargo.toml` (weekly), the Rust image in the `Dockerfile` and
+  GitHub Actions (monthly). `cargo deny` runs weekly and on every push. An updated dependency is
+  released as a patch version.
+- **Rust:** the `Dockerfile` builds with `rust:X.Y.Z-alpine` and runs in `scratch`. A new Rust
+  version is changed in the `Dockerfile` (and `rust-version` in `Cargo.toml` when needed) and
+  released as a patch version.

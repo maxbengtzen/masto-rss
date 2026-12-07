@@ -1,0 +1,23 @@
+name: cargo deny
+
+# Security advisories (RustSec), licenses and sources for the dependencies. Runs on every pull
+# request and weekly: new advisories show up without anything changing here. A failure means:
+# update the crate (cargo update) and release a patch version.
+
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5

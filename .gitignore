@@ -3,3 +3,5 @@ data/
 AGENTS.local.md
 # Saved real feeds and what was recorded from them; the texts belong to others
 testdata/local/
+# Rust build output
+/target/

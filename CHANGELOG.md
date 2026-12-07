@@ -7,6 +7,12 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Rewritten in Rust. Settings, the database, post texts, log lines, notifications and the status
+  page are the same as in 1.4.0, so nothing needs to change in the compose file, and you can roll
+  back to 1.4.0 without touching the database. The image is smaller and the service uses less
+  memory. The reasons given in parentheses for network errors are worded differently.
+
 ## [1.4.0] - 2026-11-29
 
 ### Added

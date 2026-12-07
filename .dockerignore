@@ -2,5 +2,6 @@
 .github
 data
 scripts
-testdata
+target
+testdata/local
 *.md

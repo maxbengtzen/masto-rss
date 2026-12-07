@@ -1,0 +1,32 @@
+# cargo deny check: runs in CI on every push and pull request, and weekly (new security advisories
+# show up without anything changing here). See AGENTS.md for the rules on dependencies.
+
+[graph]
+targets = ["x86_64-unknown-linux-musl"]
+
+# RustSec advisories: a vulnerable or unmaintained crate fails the check.
+[advisories]
+yanked = "deny"
+
+# Only these licenses may be in the image.
+[licenses]
+# The app itself isn't published (publish = false).
+private = { ignore = true }
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Zlib",
+]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+# Crates come only from crates.io: no git dependencies, no other registries.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,16 +1,26 @@
-# Built in the Go image. What runs is just the binary, the CA certificates and two empty directories.
-FROM golang:1.27.4-alpine AS build
+# Built in the Rust image (musl, statically linked). What runs is just the binary and two empty
+# directories. The time zones (jiff) and the root certificates (webpki-roots) are embedded in the
+# binary, and SQLite is compiled in. The Rust version is pinned to a patch version; Dependabot
+# proposes new ones.
+FROM rust:1.100.1-alpine AS build
+RUN apk add --no-cache musl-dev
 WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY VERSION version.go ./
-COPY cmd ./cmd
-COPY internal ./internal
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/masto-rss ./cmd/masto-rss \
- && mkdir -p /out/data /out/fs/tmp && chmod 1777 /out/fs/tmp
+# The dependencies first, in a layer of their own: they change less often than the code.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked && rm -rf src
+COPY VERSION ./
+COPY src ./src
+RUN touch src/main.rs && cargo build --release --locked \
+ && mkdir -p /out/data /out/fs/tmp && chmod 1777 /out/fs/tmp && cp target/release/masto-rss /out/
+
+# CI builds this target (fmt, clippy and the tests); it isn't part of the image.
+FROM build AS test
+RUN rustup component add clippy rustfmt
+COPY examples ./examples
+COPY testdata ./testdata
+RUN cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked
 
 FROM scratch
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=build /out/masto-rss /masto-rss
 # The database lives in /data, a mounted directory. With read_only, /tmp needs to be a tmpfs.
 COPY --from=build --chown=1000:1000 /out/data /data
