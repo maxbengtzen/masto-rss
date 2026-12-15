@@ -7,6 +7,8 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-15
+
 ### Changed
 - Feeds in any character encoding that browsers support (for example windows-1251, ISO-8859-2,
   Shift_JIS or GB18030) are now decoded correctly. Before, only UTF-8, UTF-16, windows-1252 (and
