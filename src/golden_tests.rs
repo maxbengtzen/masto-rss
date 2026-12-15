@@ -93,7 +93,7 @@ fn text() {
         }
     }
     for c in &g.resolve {
-        let got = weburl::parse_ref(&c.link, &c.base).ok().map(|u| u.href());
+        let got = weburl::parse_ref(&c.link, &c.base).ok().map(String::from);
         if got != c.href {
             failures.push(format!(
                 "new URL({:?}, {:?}) = {got:?}, want {:?}",
@@ -408,15 +408,19 @@ fn js_helpers() {
 
 #[test]
 fn url_parts_and_utf8() {
-    let u = weburl::parse("HTTPS://Mastodon.Example:443/", None).unwrap();
+    let u = weburl::parse("HTTPS://Mastodon.Example:443/").unwrap();
     assert_eq!(
-        (u.origin(), u.pathname(), u.search()),
-        ("https://mastodon.example".into(), "/".into(), String::new())
+        (weburl::origin(&u), u.path(), weburl::search(&u)),
+        ("https://mastodon.example".into(), "/", "")
     );
-    let u = weburl::parse("http://[::1]:8443/x?y", None).unwrap();
+    let u = weburl::parse("http://[::1]:8443/x?y").unwrap();
     assert_eq!(
-        (u.origin(), u.host_port(), u.search()),
-        ("http://[::1]:8443".into(), "[::1]:8443".into(), "?y".into())
+        (
+            weburl::origin(&u),
+            weburl::host_port(&u),
+            weburl::search(&u)
+        ),
+        ("http://[::1]:8443".into(), "[::1]:8443", "?y")
     );
     for (input, want) in [
         (&b"\xe2\x82<"[..], "\u{FFFD}<"),
@@ -427,6 +431,6 @@ fn url_parts_and_utf8() {
         (b"\xe2\x82\xac", "€"),
         (b"\xf0\x9f\x98\x80x", "😀x"),
     ] {
-        assert_eq!(weburl::decode_utf8(input), want);
+        assert_eq!(String::from_utf8_lossy(input), want);
     }
 }

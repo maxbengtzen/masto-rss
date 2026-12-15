@@ -97,7 +97,7 @@ fn to_item(r: Raw, base: &str) -> Option<Item> {
     if !link.is_empty()
         && let Ok(u) = weburl::parse_ref(&link, base)
     {
-        link = u.href();
+        link = u.into();
     }
     let mut keys = Vec::new();
     if !id.is_empty() {

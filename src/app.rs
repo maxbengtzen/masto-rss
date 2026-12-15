@@ -123,7 +123,7 @@ fn account_key(f: &Feed) -> String {
 }
 
 fn host(u: &str) -> String {
-    weburl::parse(u, None).map_or_else(|_| u.to_string(), |p| p.host_port())
+    weburl::parse(u).map_or_else(|_| u.to_string(), |p| weburl::host_port(&p).to_string())
 }
 
 fn one_line(text: &str) -> String {
@@ -293,7 +293,7 @@ impl App {
                 return 1;
             }
         };
-        let text = weburl::decode_utf8(&b).replace("\r\n", "\n");
+        let text = String::from_utf8_lossy(&b).replace("\r\n", "\n");
         let lines: Vec<&str> = text
             .split('\n')
             .map(js::trim)

@@ -1,8 +1,10 @@
 //! How a field is read (feedsmith's parseString), HTML as text, and links as keys.
 
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use url::form_urlencoded;
 
 use super::entities::{ENTITY, ENTITY2};
 use crate::{js, weburl};
@@ -444,22 +446,19 @@ static TRACKING: LazyLock<Regex> = LazyLock::new(|| {
 /// these ways count as the same item.
 pub fn normalize_link(link: &str) -> String {
     let raw = js::trim(link);
-    let u = match weburl::parse(raw, None) {
-        Ok(u) if u.scheme == "http" || u.scheme == "https" => u,
+    let u = match weburl::parse(raw) {
+        Ok(u) if u.scheme() == "http" || u.scheme() == "https" => u,
         _ => return raw.to_string(),
     };
-    let mut params: Vec<weburl::Param> = u
-        .query
-        .as_deref()
-        .map(weburl::parse_query)
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|p| !TRACKING.is_match(&p.name))
+    // Parsed and serialized like URLSearchParams.
+    let mut params: Vec<(Cow<str>, Cow<str>)> = u
+        .query_pairs()
+        .filter(|(name, _)| !TRACKING.is_match(name))
         .collect();
-    params.sort_by(|a, b| {
-        if js::less(&a.name, &b.name) {
+    params.sort_by(|(a, _), (b, _)| {
+        if js::less(a, b) {
             std::cmp::Ordering::Less
-        } else if js::less(&b.name, &a.name) {
+        } else if js::less(b, a) {
             std::cmp::Ordering::Greater
         } else {
             std::cmp::Ordering::Equal
@@ -468,9 +467,11 @@ pub fn normalize_link(link: &str) -> String {
     let query = if params.is_empty() {
         String::new()
     } else {
-        format!("?{}", weburl::encode_query(&params))
+        let mut s = form_urlencoded::Serializer::for_suffix(String::from("?"), 1);
+        s.extend_pairs(params);
+        s.finish()
     };
-    let host = u.host_port();
-    let host = host.strip_prefix("www.").unwrap_or(&host);
-    format!("{host}{}{query}", u.pathname().trim_end_matches('/'))
+    let host = weburl::host_port(&u);
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    format!("{host}{}{query}", u.path().trim_end_matches('/'))
 }
