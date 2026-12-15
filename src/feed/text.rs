@@ -6,7 +6,6 @@ use std::sync::LazyLock;
 use regex::Regex;
 use url::form_urlencoded;
 
-use super::entities::{ENTITY, ENTITY2};
 use crate::{js, weburl};
 
 // --- How feedsmith reads a field ------------------------------------------------------------
@@ -24,9 +23,11 @@ fn has_entities(s: &str) -> bool {
     s.find('&').is_some_and(|amp| s[amp..].contains(';'))
 }
 
+/// Decodes HTML character references by the HTML5 tokenizer's rules outside attributes, as Go's
+/// html.UnescapeString in the previous version did.
 fn decode_html(s: &str) -> String {
     if has_entities(s) {
-        unescape_html(s)
+        htmlize::unescape(s).into_owned()
     } else {
         s.to_string()
     }
@@ -59,133 +60,6 @@ fn decode_with_cdata(s: &str) -> String {
     }
     out.push_str(&decode_html(rest));
     out
-}
-
-/// Windows-1252 for the numeric references 0x80–0x9F, as HTML5 says.
-const REPLACEMENT: [char; 32] = [
-    '\u{20AC}', '\u{0081}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-    '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{008D}', '\u{017D}', '\u{008F}',
-    '\u{0090}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-    '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{009D}', '\u{017E}', '\u{0178}',
-];
-
-/// The longest legacy entity name without a semicolon.
-const LONGEST_WITHOUT_SEMICOLON: usize = 6;
-
-fn entity(name: &[u8]) -> Option<char> {
-    ENTITY
-        .binary_search_by(|(k, _)| k.as_bytes().cmp(name))
-        .ok()
-        .map(|i| ENTITY[i].1)
-}
-
-fn entity2(name: &[u8]) -> Option<[char; 2]> {
-    ENTITY2
-        .binary_search_by(|(k, _)| k.as_bytes().cmp(name))
-        .ok()
-        .map(|i| ENTITY2[i].1)
-}
-
-/// Decodes HTML character references the way Go's html.UnescapeString does (the HTML5
-/// tokenizer's rules outside attributes), which is what the previous version used.
-pub fn unescape_html(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = String::with_capacity(s.len());
-    let mut last = 0;
-    let mut src = 0;
-    while let Some(off) = s[src..].find('&') {
-        let at = src + off;
-        out.push_str(&s[last..at]);
-        let (decoded, used) = unescape_entity(&b[at..]);
-        match decoded {
-            Some(chars) => chars.iter().flatten().for_each(|&c| out.push(c)),
-            None => out.push_str(&s[at..at + used]),
-        }
-        src = at + used;
-        last = src;
-    }
-    out.push_str(&s[last..]);
-    out
-}
-
-/// One reference at the start of `s` (which starts with &): the characters, or None if it is left
-/// as is, and how many bytes it covers.
-fn unescape_entity(s: &[u8]) -> (Option<[Option<char>; 2]>, usize) {
-    let one = |c: char| Some([Some(c), None]);
-    if s.len() <= 1 {
-        return (None, 1);
-    }
-    let mut i = 1;
-    if s[i] == b'#' {
-        if s.len() <= 3 {
-            return (None, 1);
-        }
-        i += 1;
-        let hex = matches!(s[i], b'x' | b'X');
-        if hex {
-            i += 1;
-        }
-        let mut x: i32 = 0;
-        while i < s.len() {
-            let c = s[i];
-            i += 1;
-            let digit = match c {
-                b'0'..=b'9' => Some(c - b'0'),
-                b'a'..=b'f' if hex => Some(c - b'a' + 10),
-                b'A'..=b'F' if hex => Some(c - b'A' + 10),
-                _ => None,
-            };
-            if let Some(d) = digit {
-                x = x
-                    .wrapping_mul(if hex { 16 } else { 10 })
-                    .wrapping_add(d as i32);
-                continue;
-            }
-            if c != b';' {
-                i -= 1;
-            }
-            break;
-        }
-        if i <= 3 {
-            return (None, 1);
-        }
-        let c = match x {
-            0x80..=0x9F => REPLACEMENT[(x - 0x80) as usize],
-            _ => u32::try_from(x)
-                .ok()
-                .filter(|&x| x != 0)
-                .and_then(char::from_u32)
-                .unwrap_or('\u{FFFD}'),
-        };
-        return (one(c), i);
-    }
-    while i < s.len() {
-        let c = s[i];
-        i += 1;
-        if c.is_ascii_alphanumeric() {
-            continue;
-        }
-        if c != b';' {
-            i -= 1;
-        }
-        break;
-    }
-    let name = &s[1..i];
-    if !name.is_empty() {
-        if let Some(c) = entity(name) {
-            return (one(c), i);
-        }
-        if let Some([a, b]) = entity2(name) {
-            return (Some([Some(a), Some(b)]), i);
-        }
-        let max = (name.len() - 1).min(LONGEST_WITHOUT_SEMICOLON);
-        for j in (2..=max).rev() {
-            if let Some(c) = entity(&name[..j]) {
-                return (one(c), j + 1);
-            }
-        }
-    }
-    (None, i)
 }
 
 // --- Text and links ------------------------------------------------------------------------
@@ -474,4 +348,28 @@ pub fn normalize_link(link: &str) -> String {
     let host = weburl::host_port(&u);
     let host = host.strip_prefix("www.").unwrap_or(host);
     format!("{host}{}{query}", u.path().trim_end_matches('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_string;
+
+    /// Character references in feed fields, checked against Go's html.UnescapeString.
+    #[test]
+    fn character_references() {
+        for (input, want) in [
+            ("a &amp; b", "a & b"),
+            ("&copy 2026;", "© 2026;"),
+            ("&notit;", "¬it;"),
+            ("&notin;", "∉"),
+            ("&NotEqualTilde;", "\u{2242}\u{338}"),
+            ("&#150;&#x80;&#x9F;", "–€Ÿ"),
+            ("&#0;&#xD800;&#x110000;", "\u{FFFD}\u{FFFD}\u{FFFD}"),
+            ("&#65&#x42;", "AB"),
+            ("&unknown; &", "&unknown; &"),
+            ("<![CDATA[&amp;]]>&amp;", "&amp;&"),
+        ] {
+            assert_eq!(parse_string(input), want, "{input}");
+        }
+    }
 }
