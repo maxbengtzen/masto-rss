@@ -1,11 +1,12 @@
 //! Character encodings: the BOM first, then Content-Type, then the XML declaration, otherwise
-//! UTF-8.
+//! UTF-8. The decoding itself is `encoding_rs`.
 
 use std::sync::LazyLock;
 
+use encoding_rs::{Encoding, UTF_8, WINDOWS_1252};
 use regex::Regex;
 
-use crate::{js, weburl};
+use crate::js;
 
 static CHARSET: LazyLock<Regex> = LazyLock::new(|| {
     let s = js::SPACE_CLASS;
@@ -19,134 +20,62 @@ static XML_ENCODING: LazyLock<Regex> = LazyLock::new(|| {
     .expect("encoding regex")
 });
 
-/// Decodes the response.
-///
-/// The character encodings are the common ones in feeds: UTF-8, UTF-16 and windows-1252 (which is
-/// also what ISO-8859-1, latin1 and ascii mean in browsers and in TextDecoder), plus ISO-8859-15.
-/// Others are decoded as UTF-8, just as an unknown character encoding was in the TypeScript
-/// version.
+/// Decodes the response with any character encoding in the WHATWG Encoding Standard (what
+/// browsers and TextDecoder support). An unknown label is decoded as UTF-8, just as in the
+/// TypeScript version.
 pub fn decode_body(b: &[u8], content_type: &str) -> String {
-    let label = if b.starts_with(&[0xEF, 0xBB, 0xBF]) {
-        "utf-8".to_string()
-    } else if b.starts_with(&[0xFF, 0xFE]) {
-        "utf-16le".to_string()
-    } else if b.starts_with(&[0xFE, 0xFF]) {
-        "utf-16be".to_string()
-    } else if let Some(m) = CHARSET.captures(content_type) {
-        m[1].to_string()
+    let encoding = if let Some((encoding, _)) = Encoding::for_bom(b) {
+        encoding
     } else {
-        let head = decode_single_byte(&b[..b.len().min(512)], &WINDOWS_1252);
-        XML_ENCODING
-            .captures(&head)
-            .map_or_else(|| "utf-8".to_string(), |m| m[1].to_string())
-    };
-    match encoding_for(&label) {
-        "utf-16le" => decode_utf16(b, false),
-        "utf-16be" => decode_utf16(b, true),
-        "windows-1252" => decode_single_byte(b, &WINDOWS_1252),
-        "iso-8859-15" => decode_single_byte(b, &ISO_8859_15),
-        // TextDecoder strips a leading BOM.
-        _ => weburl::decode_utf8(b.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(b)),
-    }
-}
-
-/// The character encoding for a label according to the WHATWG Encoding Standard.
-fn encoding_for(label: &str) -> &'static str {
-    match js::trim(label).to_lowercase().as_str() {
-        "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "utf-8" | "utf8"
-        | "x-unicode20utf8" => "utf-8",
-        "csunicode" | "iso-10646-ucs-2" | "ucs-2" | "unicode" | "unicodefeff" | "utf-16"
-        | "utf-16le" => "utf-16le",
-        "unicodefffe" | "utf-16be" => "utf-16be",
-        "ansi_x3.4-1968" | "ascii" | "cp1252" | "cp819" | "csisolatin1" | "ibm819"
-        | "iso-8859-1" | "iso-ir-100" | "iso8859-1" | "iso88591" | "iso_8859-1"
-        | "iso_8859-1:1987" | "l1" | "latin1" | "us-ascii" | "windows-1252" | "x-cp1252" => {
-            "windows-1252"
-        }
-        "csisolatin9" | "iso-8859-15" | "iso8859-15" | "iso885915" | "iso_8859-15" | "l9" => {
-            "iso-8859-15"
-        }
-        _ => "utf-8",
-    }
-}
-
-fn decode_utf16(b: &[u8], big_endian: bool) -> String {
-    // TextDecoder strips a BOM that matches the byte order.
-    let bom: &[u8] = if big_endian {
-        &[0xFE, 0xFF]
-    } else {
-        &[0xFF, 0xFE]
-    };
-    let b = b.strip_prefix(bom).unwrap_or(b);
-    let units = b.as_chunks::<2>().0.iter().map(|p| {
-        if big_endian {
-            u16::from_be_bytes([p[0], p[1]])
+        let label = if let Some(m) = CHARSET.captures(content_type) {
+            m[1].to_string()
         } else {
-            u16::from_le_bytes([p[0], p[1]])
-        }
-    });
-    let mut s: String = char::decode_utf16(units)
-        .map(|r| r.unwrap_or('\u{FFFD}'))
-        .collect();
-    if b.len() % 2 == 1 {
-        s.push('\u{FFFD}');
-    }
-    s
+            let head = WINDOWS_1252
+                .decode_without_bom_handling(&b[..b.len().min(512)])
+                .0;
+            XML_ENCODING
+                .captures(&head)
+                .map_or_else(String::new, |m| m[1].to_string())
+        };
+        // The labels for the replacement encoding (ISO-2022-KR and others) would turn the whole
+        // feed into a single replacement character; treat them as unknown.
+        Encoding::for_label_no_replacement(label.as_bytes()).unwrap_or(UTF_8)
+    };
+    // Like TextDecoder, a BOM that matches the encoding is removed.
+    encoding.decode_with_bom_removal(b).0.into_owned()
 }
 
-fn decode_single_byte(b: &[u8], high: &[char; 128]) -> String {
-    b.iter()
-        .map(|&c| {
-            if c < 0x80 {
-                c as char
-            } else {
-                high[(c - 0x80) as usize]
-            }
-        })
-        .collect()
+#[cfg(test)]
+mod tests {
+    use super::decode_body;
+
+    #[test]
+    fn encodings() {
+        // windows-1251 (Cyrillic) and Shift_JIS, which were decoded as UTF-8 before encoding_rs.
+        assert_eq!(
+            decode_body(b"\xcf\xf0\xe8", "text/xml; charset=windows-1251"),
+            "При"
+        );
+        assert_eq!(
+            decode_body(
+                b"<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>\x93\xfa",
+                ""
+            ),
+            "<?xml version=\"1.0\" encoding=\"Shift_JIS\"?>日"
+        );
+        // A label for the replacement encoding counts as unknown: UTF-8.
+        assert_eq!(
+            decode_body("å".as_bytes(), "text/xml; charset=iso-2022-kr"),
+            "å"
+        );
+        // The BOM wins over the label and is removed.
+        assert_eq!(
+            decode_body(b"\xff\xfeh\0i\0", "text/xml; charset=utf-8"),
+            "hi"
+        );
+        assert_eq!(
+            decode_body(b"\xef\xbb\xbfhi", "text/xml; charset=latin1"),
+            "hi"
+        );
+    }
 }
-
-/// The characters for 0x80–0xFF in windows-1252.
-static WINDOWS_1252: [char; 128] = {
-    const LOW: [u32; 32] = [
-        0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-        0x2039, 0x0152, 0x8D, 0x017D, 0x8F, 0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013,
-        0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
-    ];
-    let mut t = ['\0'; 128];
-    let mut i = 0;
-    while i < 128 {
-        let cp = if i < 32 { LOW[i] } else { 0x80 + i as u32 };
-        t[i] = match char::from_u32(cp) {
-            Some(c) => c,
-            None => '\u{FFFD}',
-        };
-        i += 1;
-    }
-    t
-};
-
-/// ISO-8859-1 with the euro sign and a few French and Finnish letters.
-static ISO_8859_15: [char; 128] = {
-    let mut t = ['\0'; 128];
-    let mut i = 0;
-    while i < 128 {
-        let cp = match 0x80 + i as u32 {
-            0xA4 => 0x20AC,
-            0xA6 => 0x0160,
-            0xA8 => 0x0161,
-            0xB4 => 0x017D,
-            0xB8 => 0x017E,
-            0xBC => 0x0152,
-            0xBD => 0x0153,
-            0xBE => 0x0178,
-            c => c,
-        };
-        t[i] = match char::from_u32(cp) {
-            Some(c) => c,
-            None => '\u{FFFD}',
-        };
-        i += 1;
-    }
-    t
-};

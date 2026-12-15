@@ -7,6 +7,12 @@ All changes noticeable to whoever runs the service. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Feeds in any character encoding that browsers support (for example windows-1251, ISO-8859-2,
+  Shift_JIS or GB18030) are now decoded correctly. Before, only UTF-8, UTF-16, windows-1252 (and
+  its aliases ISO-8859-1, latin1 and ascii) and ISO-8859-15 were, and other encodings were read as
+  UTF-8.
+
 ## [1.5.0] - 2026-12-07
 
 ### Changed
