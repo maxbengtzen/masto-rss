@@ -6,6 +6,8 @@ mod date;
 
 pub use date::parse_date;
 
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
+
 /// JavaScript whitespace: WhiteSpace and LineTerminator, the same as \s and trim().
 pub fn is_space(c: char) -> bool {
     matches!(
@@ -91,20 +93,21 @@ pub fn format_number(f: f64) -> String {
     format!("{f}")
 }
 
+/// What encodeURIComponent leaves as is: ASCII letters, digits and `-_.!~*'()`.
+const URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 /// JavaScript's encodeURIComponent.
 pub fn encode_uri_component(s: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut out = String::with_capacity(s.len());
-    for &c in s.as_bytes() {
-        if c.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&c) {
-            out.push(c as char);
-            continue;
-        }
-        out.push('%');
-        out.push(HEX[(c >> 4) as usize] as char);
-        out.push(HEX[(c & 15) as usize] as char);
-    }
-    out
+    utf8_percent_encode(s, URI_COMPONENT).to_string()
 }
 
 /// Compares two strings the way JavaScript's < does: by UTF-16 units, not by bytes.
