@@ -13,6 +13,8 @@ license = "MIT"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 # Character encodings of feeds (the WHATWG Encoding Standard, as in browsers).
 encoding_rs = "0.8.44"
+# HTML character references in feed fields (the HTML5 tokenizer's rules).
+htmlize = { version = "1.1.0", features = ["unescape"] }
 # Local time in the log and the status page. The time zones are embedded, since the scratch image
 # has no zoneinfo.
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }

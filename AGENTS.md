@@ -19,7 +19,7 @@ TypeScript before that).
 | Entry point | `src/main.rs`: the program and `healthcheck` |
 | Main loop | `src/app.rs`: startup checks, scheduling, `import`, `post`, status page content, shutdown |
 | Configuration | `src/config.rs`: environment variables, `FEED_<NAME>_<FIELD>` per feed |
-| Fetching and parsing | `src/feed/`: fetching (`fetch.rs`), character encodings (`decode.rs`), an XML tree like feedsmith's (`xml.rs`, `tables.rs`), RSS/Atom/RDF and JSON Feed (`parse.rs`), HTML and links as keys (`text.rs`, `entities.rs`) |
+| Fetching and parsing | `src/feed/`: fetching (`fetch.rs`), character encodings (`decode.rs`), an XML tree like feedsmith's (`xml.rs`, `tables.rs`), RSS/Atom/RDF and JSON Feed (`parse.rs`), HTML and links as keys (`text.rs`) |
 | Database | `src/store.rs`: SQLite (`rusqlite`, compiled in) in `/data/masto-rss.db` |
 | Deciding what to post | `src/poll.rs`: new items, flood and duplicate safeguards, the outbox |
 | Post text | `src/format/`: the template, length by Mastodon's rules (grapheme clusters), no mentions |

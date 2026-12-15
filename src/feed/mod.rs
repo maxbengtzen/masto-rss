@@ -6,7 +6,6 @@
 //! XML declaration. Parsing turns RSS, Atom, RDF and JSON Feed into the same shape.
 
 mod decode;
-mod entities;
 mod fetch;
 mod parse;
 mod tables;
