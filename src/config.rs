@@ -167,9 +167,9 @@ fn is_bool(value: &str) -> bool {
 }
 
 fn http_url(value: &str) -> Option<weburl::Url> {
-    weburl::parse(value, None)
+    weburl::parse(value)
         .ok()
-        .filter(|u| u.scheme == "http" || u.scheme == "https")
+        .filter(|u| u.scheme() == "http" || u.scheme() == "https")
 }
 
 /// Problems in the order they were found, each once.
@@ -277,8 +277,8 @@ impl Config {
                     "MASTODON_URL is missing (globally or as {prefix}MASTODON_URL)"
                 )),
                 Some((value, src)) => {
-                    instance_url =
-                        http_url(&value).filter(|u| u.pathname() == "/" && u.search().is_empty());
+                    instance_url = http_url(&value)
+                        .filter(|u| u.path() == "/" && weburl::search(u).is_empty());
                     if instance_url.is_none() {
                         fail(format!(
                             "{src} must be the instance's URL, for example https://mastodon.nu"
@@ -371,7 +371,7 @@ impl Config {
                 prefix,
                 url,
                 token,
-                mastodon_url: instance_url.map(|u| u.origin()).unwrap_or_default(),
+                mastodon_url: instance_url.map(|u| weburl::origin(&u)).unwrap_or_default(),
                 interval_ms,
                 visibility,
                 language,

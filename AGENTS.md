@@ -25,7 +25,7 @@ TypeScript before that).
 | Post text | `src/format/`: the template, length by Mastodon's rules (grapheme clusters), no mentions |
 | Posting | `src/deliver.rs` (the outbox, retries) and `src/mastodon.rs` (the API client) |
 | Notifications and status | `src/notify.rs` (Signal via signal-cli-rest-api, and ntfy), `src/status.rs` (`/status`, for example for Homepage, and `/api/dashboard` for a dashboard) |
-| JavaScript semantics | `src/js.rs` and `src/js/date.rs` (`Date.parse`, `trim()` etc.) and `src/weburl.rs` (`new URL()`, `URLSearchParams`), so dates, links and keys stay the same as in the TypeScript version |
+| JavaScript semantics | `src/js.rs` and `src/js/date.rs` (`Date.parse`, `trim()` etc.) and `src/weburl.rs` (`new URL()` on top of the `url` crate), so dates, links and keys stay the same as in the TypeScript version |
 | Other | `src/log.rs` (log lines in `TZ`), `src/clock.rs` (time and time zone), `src/error.rs` (errors as in the log), `src/http.rs` (HTTP client, version and User-Agent from `VERSION`) |
 | Tests | `#[cfg(test)]` modules next to the code (HTTP is faked with a local server: no network); `src/golden_tests.rs` and `src/app_tests.rs` compare with `testdata/golden/`; invented feeds in `testdata/fixtures/`; real feeds only locally in `testdata/local/` (not version controlled) |
 | Image | `ghcr.io/maxbengtzen/masto-rss`, built by GitHub Actions on `vX.Y.Z` tags |

@@ -111,7 +111,7 @@ async fn fetch_inner(client: &reqwest::Client, url: &str, v: &Validators) -> Res
             }
             let next = weburl::parse_ref(&location, &current)
                 .map_err(|_| Error::named("TypeError", "Invalid URL"))?;
-            current = next.href();
+            current = next.into();
             hops += 1;
             continue;
         }

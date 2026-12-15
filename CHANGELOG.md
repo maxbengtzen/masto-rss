@@ -12,6 +12,10 @@ All changes noticeable to whoever runs the service. The format follows
   Shift_JIS or GB18030) are now decoded correctly. Before, only UTF-8, UTF-16, windows-1252 (and
   its aliases ISO-8859-1, latin1 and ascii) and ISO-8859-15 were, and other encodings were read as
   UTF-8.
+- Host names in links are mapped exactly as browsers do (full IDNA/UTS #46), so for example
+  full-width letters or `ⓐ` in a host name give the same link and key as in a browser. A host
+  label starting with `xn--` that isn't valid Punycode now makes the link invalid, and it is used
+  as written instead of being resolved. Ordinary links and their keys are unchanged.
 
 ## [1.5.0] - 2026-12-07
 
