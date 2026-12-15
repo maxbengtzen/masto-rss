@@ -50,10 +50,15 @@ TypeScript before that).
   fix it and release the next patch version.
 - **Secrets:** no tokens or phone numbers in code, tests, commits, logs or CHANGELOG. Tests use
   invented values. Never print a token, not even partially.
-- **Keep dependencies minimal.** The dependencies are in `Cargo.toml`, each with a comment on why
-  (tokio, reqwest with rustls/ring, axum, rusqlite, jiff, regex, serde). Don't add more without
-  asking. The binary is statically linked (musl) and runs in `scratch`, so nothing may need files
-  from the system at runtime (certificates and time zones are embedded).
+- **Prefer a well-known crate to hand-written code.** For parsers, protocols, formats and crypto,
+  use a well-known, maintained crate rather than writing your own: pure Rust, with ring or
+  RustCrypto for crypto (no aws-lc or OpenSSL), and `cargo deny check` green. Write the code
+  yourself only where the output must deliberately be exact and no crate gives it (the grapheme
+  clusters in `src/format/`, `Date.parse` in `src/js/date.rs`). Ask before adding a new direct
+  dependency. The dependencies are in `Cargo.toml`, each with a comment on why (tokio, reqwest
+  with rustls/ring, axum, rusqlite, jiff, regex, serde, url, percent-encoding, encoding_rs,
+  htmlize). The binary is statically linked (musl) and runs in `scratch`, so nothing may need
+  files from the system at runtime (certificates and time zones are embedded).
 - **The golden files are the contract.** `testdata/golden/` holds the TypeScript version's outputs.
   Don't change them because a test fails; if a behavior changes on purpose, update the file by hand
   and describe the difference in `testdata/golden/README.md`.
@@ -77,7 +82,9 @@ Add or update tests for every behavior change.
 
 The grapheme tables in `src/format/tables.rs` are generated from the Unicode Character Database by
 `examples/gen_grapheme_tables.rs`; see the comment there. Only change the Unicode version together
-with `testdata/unicode/GraphemeBreakTest.txt`.
+with `testdata/unicode/GraphemeBreakTest.txt`. They are hand-written because `unicode-segmentation`
+(1.14.0, Unicode 18.0) fails four cases of Unicode's own GraphemeBreakTest (GB9c: a virama
+followed by a consonant without a consonant before it); check again before switching.
 
 ### Dry run against real feeds
 
